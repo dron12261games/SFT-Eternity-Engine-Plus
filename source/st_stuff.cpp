@@ -1122,6 +1122,28 @@ bool ST_IsHUDLike()
 }
 
 //
+// ST_GetFaceIndex
+//
+// Returns the currently active face sprite index for use by SBARDEF face
+// element rendering.  The index is maintained by ST_updateFaceWidget().
+//
+int ST_GetFaceIndex()
+{
+    return st_faceindex;
+}
+
+//
+// ST_GetFaceBackPatch
+//
+// Returns the face background patch for use by SBARDEF facebackground
+// element rendering.  May be nullptr if the patch has not been loaded yet.
+//
+patch_t *ST_GetFaceBackPatch()
+{
+    return faceback;
+}
+
+//
 // Frees old graphics resources, in case they were previously loaded. Needed for
 // runtime wad with status bar loading
 //

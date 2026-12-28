@@ -1,4 +1,4 @@
-//
+﻿//
 // The Eternity Engine
 // Copyright (C) 2025 James Haley et al.
 //
@@ -119,6 +119,10 @@ static constexpr int ST_NUMEXTRAFACES = 2;
 static constexpr int ST_NUMFACES = ST_FACESTRIDE * ST_NUMPAINFACES + ST_NUMEXTRAFACES;
 
 extern patch_t *default_faces[ST_NUMFACES];
+
+// Accessors for SBARDEF face element rendering
+int      ST_GetFaceIndex();
+patch_t *ST_GetFaceBackPatch();
 
 #endif
 

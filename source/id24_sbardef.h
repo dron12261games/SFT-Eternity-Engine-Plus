@@ -48,6 +48,8 @@ int ID24_GetSBARDEFActiveConditionCount();
 int ID24_GetSBARDEFRuntimeCandidateElementCount();
 int ID24_GetSBARDEFRuntimeEligibleElementCount();
 
+bool ID24_IsActiveStatusBarRuntimeEligible();
+
 unsigned int ID24_GetSBARDEFRuntimeTics();
 
 int ID24_GetSBARDEFVirtualWidth();
