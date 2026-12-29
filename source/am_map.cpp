@@ -1740,7 +1740,7 @@ static void AM_putWuDot(int x, int y, int color, int weight)
     fg    = fg2rgb[color];
     bg    = bg2rgb[*dest];
     fg    = (fg + bg) | 0x1f07c1f;
-    *dest = RGB32k[0][0][fg & (fg >> 15)];
+    *dest = RGB32k[fg & (fg >> 15)];
 }
 
 // Given 65536, we need 2048; 65536 / 2048 == 32 == 2^5
@@ -1883,27 +1883,30 @@ static void AM_drawMline(mline_t *ml, int color)
 //
 static void AM_drawGrid(int color)
 {
-    constexpr int block  = MAPBLOCKUNITS << FRACBITS;
-    double        cx     = m_x + m_w / 2;
-    double        cy     = m_y + m_h / 2;
-    double        radius = hypot(m_w, m_h);
+    const double radius = rotatemode ? hypot(m_w, m_h) : 0.0;
+    const double cx     = m_x + m_w / 2;
+    const double cy     = m_y + m_h / 2;
+    double       x, y;
+    double       start, end;
+    mline_t      ml;
 
-    // Vertical lines
-    fixed_t start = M_DoubleToFixed(m_x - radius) - block;
-    if((start - bmaporgx) % block)
-        start -= ((start - bmaporgx) % block);
-    fixed_t end = M_DoubleToFixed(m_x + radius) + block;
+    // Figure out start of vertical gridlines
+    start = m_x - radius;
+    if(rotatemode)
+        start -= MAPBLOCKUNITS;
+    if(fmod(start - bmaporgxDouble, MAPBLOCKUNITS))
+        start -= fmod(start - bmaporgxDouble, MAPBLOCKUNITS);
+    end = rotatemode ? m_x + radius + MAPBLOCKUNITS : m_x + m_w;
 
-    mline_t ml;
-    for(fixed_t x = start; x < end; x += block)
+    ml.a.y = rotatemode ? cy - radius : m_y;
+    ml.b.y = rotatemode ? cy + radius : m_y + m_h;
+    for(x = start; x < end; x += MAPBLOCKUNITS)
     {
-        ml.a.x = M_FixedToDouble(x);
-        ml.a.y = cy - radius;
-        ml.b.x = M_FixedToDouble(x);
-        ml.b.y = cy + radius;
+        ml.a.x = x;
+        ml.b.x = x;
 
         if(rotatemode)
-        {
+    {
             AM_rotatePoint(&ml.a);
             AM_rotatePoint(&ml.b);
         }
@@ -1911,21 +1914,23 @@ static void AM_drawGrid(int color)
         AM_drawMline(&ml, color);
     }
 
-    // Horizontal lines
-    start = M_DoubleToFixed(m_y - radius) - block;
-    if((start - bmaporgy) % block)
-        start -= ((start - bmaporgy) % block);
-    end = M_DoubleToFixed(m_y + radius) + block;
+    // Figure out start of horizontal gridlines
+    start = m_y - radius;
+    if(rotatemode)
+        start -= MAPBLOCKUNITS;
+    if(fmod(start - bmaporgyDouble, MAPBLOCKUNITS))
+        start -= fmod(start - bmaporgyDouble, MAPBLOCKUNITS);
+    end = rotatemode ? m_y + radius + MAPBLOCKUNITS : m_y + m_h;
 
-    for(fixed_t y = start; y < end; y += block)
+    ml.a.x = rotatemode ? cx - radius : m_x;
+    ml.b.x = rotatemode ? cx + radius : m_x + m_w;
+    for(y = start; y < end; y += MAPBLOCKUNITS)
     {
-        ml.a.x = cx - radius;
-        ml.a.y = M_FixedToDouble(y);
-        ml.b.x = cx + radius;
-        ml.b.y = M_FixedToDouble(y);
+        ml.a.y = y;
+        ml.b.y = y;
 
         if(rotatemode)
-        {
+    {
             AM_rotatePoint(&ml.a);
             AM_rotatePoint(&ml.b);
         }
@@ -2724,6 +2729,8 @@ static void AM_drawThings(int colors, int colorrange)
             if(const e_pickupfx_t *effect = P_GetPickUpEffect(t))
                 for(int i = 0; i < effect->numEffects; ++i)
                 {
+                    if(!effect->effects[i])
+                        continue;
                     int lockID = effect->effects[i]->getInt("_lockDefID", -1);
                     int color  = E_GetLockDefColor(lockID, true);
                     if(color)
