@@ -27,7 +27,7 @@ cmake_minimum_required(VERSION 3.16)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12" CACHE STRING "Minimum macOS deployment version")
 
 project("Eternity Engine Plus"
-        VERSION 0.1.0
+        VERSION 0.2.0
         LANGUAGES C CXX)
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_SOURCE_DIR}/cmake)

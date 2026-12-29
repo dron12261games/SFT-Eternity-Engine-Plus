@@ -1,0 +1,30 @@
+﻿Eternity Engine Plus v0.2.0 Changelog
+=====================================
+
+Features
+--------
+- No new fork-specific features were added to master after v0.1.0.
+
+Improvements
+------------
+- Automap target lookup now handles targets removed from the map safely.
+
+Bug fixes
+---------
+- Fixed IDDKT and IDDIT so they can be used again when only one matching target remains on the map.
+
+
+
+
+
+Project information
+-------------------
+- Project name: Eternity Engine Plus
+- Project version: 0.2.0 (WIP)
+- Changelog updated: 2026-12-30
+- Project author: DRON12261
+
+- Base project: Eternity Engine (Team Eternity)
+- Base project version: 4.06.00 (WIP)
+- Main project link: https://github.com/dron12261games/eternity-engine-plus
+- Base project link: https://github.com/team-eternity/eternity

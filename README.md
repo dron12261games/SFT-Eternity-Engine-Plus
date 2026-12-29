@@ -7,7 +7,7 @@ Eternity Engine Plus - is my ([DRON12261](https://github.com/dron12261games)) fo
 
 I do not intend for this port to be entirely independent. I plan to submit all my improvements and changes as PRs to the main Eternity Engine repository. However, since development in the Eternity Engine is quite slow and it sometimes takes a long time for PRs to be accepted (or even rejected), I think it would be a good idea to have a separate fork that provides early access to my innovations without having to wait for them to appear in the main branch. I also want to keep this fork up to date with the latest developments in Eternity Engine itself, at least until it causes major issues or until I decide to abandon this project altogether.
 
-**Eternity Engine Plus current version:** `0.1.0` (WIP)
+**Eternity Engine Plus current version:** `0.2.0` (WIP)
 
 **Base Eternity Engine version:** `4.06.00` (WIP)
 

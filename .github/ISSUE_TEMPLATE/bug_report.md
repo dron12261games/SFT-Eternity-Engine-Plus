@@ -28,7 +28,7 @@ If possible, include screenshots to help explain your issue.
 If possible, include the config (the user folder, excluding the shots folder inside it) that was in use when the issue occurred.
 
 **Environment (please provide the following information):**
- - Eternity Engine Plus version (e.g., v0.1.0; if it is a pre-release version, specify which one)
+ - Eternity Engine Plus version (e.g., v0.2.0; if it is a pre-release version, specify which one)
 - OS (Windows, Mac OS, etc.)
 
 **Additional Information**
