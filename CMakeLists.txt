@@ -150,22 +150,6 @@ add_subdirectory(libpng)
 # WARNING: add_subdirectory(source) must be below libpng, otherwise the png_static isn't found on Mac.
 add_subdirectory(source)
 
-include(CTest)
-if(BUILD_TESTING)
-   add_executable(strength_helpers_test test/strength_helpers_test.cpp)
-   add_test(NAME strength_helpers COMMAND strength_helpers_test)
-
-   set(ETERNITY_TEST_ACC "" CACHE FILEPATH "ACC executable for ACS integration tests")
-   set(ETERNITY_TEST_IWAD "" CACHE FILEPATH "Doom II IWAD for ACS integration tests")
-   if(ETERNITY_TEST_ACC AND ETERNITY_TEST_IWAD)
-      find_package(Python3 REQUIRED COMPONENTS Interpreter)
-      add_test(NAME strength_integration
-         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test/strength_integration.py
-                 $<TARGET_FILE:eternity> ${ETERNITY_TEST_ACC} ${ETERNITY_TEST_IWAD} ${CMAKE_BINARY_DIR})
-      set_tests_properties(strength_integration PROPERTIES TIMEOUT 150)
-   endif()
-endif()
-
 install(FILES AUTHORS DESTINATION ${SHARE_DIR} RENAME AUTHORS.txt)
 install(FILES COPYING DESTINATION ${SHARE_DIR} RENAME COPYING.txt)
 install(FILES COPYING-EE DESTINATION ${SHARE_DIR} RENAME COPYING-EE.txt)

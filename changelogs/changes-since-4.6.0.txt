@@ -5,13 +5,6 @@ For v4.07.00
 ------------
 
 Features:
-* Added optional timed PowerStrength support for EDF:
-  - Enable with gameproperties { game.timedstrength = true }; the default preserves the old behavior.
-  - Power effects use duration, permanent, additivetime and overridesself. The red fade has a separate timer.
-  - The stock Berserk lasts one second in this mode. To keep it permanent, add
-    powerdelta { name Berserk +permanent }.
-  - Older saves and demos use the old behavior. New-mode saves and demos require the opt-in EDF; demos and network
-    games also require matching gameplay EDF and engine versions. Vanilla demo recording cannot use the new mode.
 * Added vertex and plane equation slopes in UDMF.
 * Added the comp_voodooscroller OPTIONS compatibility setting from the MBF21 updated standard.
 * Added "freeaim" and "jumping" from UMAPINFO. "Crouching" is recognized but does not enable the feature.
@@ -56,6 +49,13 @@ Features:
   Flags can be combined and default to 0 for GiveInventoryEx and TakeInventoryEx. ACC requires an argument for
   ClearInventoryEx: pass 0 for ordinary clearing, or define CLEARINV_DEFAULT as 0. GIVEINV_SILENT can be defined as
   GIVEINV_NOMESSAGE | GIVEINV_NOSOUND | GIVEINV_NOFLASH.
+* Added optional timed PowerStrength support for EDF (thanks to DRON12261):
+  - Enable with gameproperties { game.timedstrength = true }; the default preserves the old behavior.
+  - Power effects use duration, permanent, additivetime and overridesself. The red fade has a separate timer.
+  - The stock Berserk lasts one second in this mode. To keep it permanent, add
+    powerdelta { name Berserk +permanent } in EDF.
+  - Older saves and demos use the old behavior. New-mode saves and demos require the opt-in EDF; demos and network
+    games also require matching gameplay EDF and engine versions. Vanilla demo recording cannot use the new mode.
 
 Improvements:
 * ACS GetCVar and GetCVarString no longer sound errors when given local, non-server user variables.
