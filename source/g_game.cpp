@@ -1,4 +1,4 @@
-//
+﻿//
 // The Eternity Engine
 // Copyright (C) 2025 James Haley et al.
 //
@@ -2945,7 +2945,7 @@ void G_ReloadDefaults()
     // (allows functions above to load different values for demos
     // and savegames without messing up defaults).
 
-    timedStrength = edfTimedStrength;
+    timedStrength      = edfTimedStrength;
     weapon_recoil      = default_weapon_recoil;  // weapon recoil
     player_bobbing     = default_player_bobbing; // haleyjd: readded
     allow_pushers      = true;
