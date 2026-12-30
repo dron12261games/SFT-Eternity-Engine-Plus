@@ -66,6 +66,7 @@ bool P_GivePowerForItem(player_t &, const itemeffect_t *, GiveAmount itemamount 
 
 bool P_GivePower(player_t &player, int power, GiveAmount duration, bool additiveTime);
 
+void          P_ShowPickupEffects(player_t &player, const char *message, const char *sound, pickupflags_e flags);
 e_pickupfx_t *P_GetPickUpEffect(const Mobj *special);
 void          P_TouchSpecialThing(Mobj *special, Mobj *toucher);
 void          P_DamageMobj(Mobj *target, Mobj *inflictor, Mobj *source, int damage, int mod);
