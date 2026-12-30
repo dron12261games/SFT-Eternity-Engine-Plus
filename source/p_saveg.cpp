@@ -31,6 +31,7 @@
 #include "d_files.h"
 #include "d_net.h"
 #include "doomstat.h"
+#include "e_gameprops.h"
 #include "e_inventory.h"
 #include "e_weapons.h"
 #include "g_dmflag.h"
@@ -279,7 +280,14 @@ bool SaveArchive::readSaveVersion()
         return false;
     }
     else
+    {
         loadfile->readSint32(read_save_version);
+        if(read_save_version < 0 || read_save_version > WRITE_SAVE_VERSION)
+        {
+            C_Printf(FC_ERROR "Warning: unsupported save version!\a");
+            return false;
+        }
+    }
 
     return true;
 }
@@ -991,6 +999,15 @@ static void P_ArchivePlayers(SaveArchive &arc)
                 if(arc.saveVersion() >= 14)
                     arc << power.infinite;
             }
+
+            if(arc.saveVersion() >= 28)
+                arc << p.strengthFade;
+            else if(arc.isLoading())
+                p.strengthFade = 0;
+
+            if(arc.isLoading() && timedStrength &&
+               (p.strengthFade < 0 || p.strengthFade > 12 * 64 || p.powers[pw_strength].tics < 0))
+                throw std::runtime_error("Invalid saved PowerStrength state");
 
             for(j = 0; j < MAXPLAYERS; j++)
                 arc << p.frags[j];
@@ -1894,6 +1911,7 @@ void P_SaveCurrentLevel(char *filename, char *description, PODCollection<byte> *
         byte options[GAME_OPTION_SIZE];
         G_WriteOptions(options); // killough 3/1/98: save game options
         outBuffer->write(options, sizeof(options));
+        arc << timedStrength;
 
         // killough 11/98: save entire word
         arc << leveltime;
@@ -2177,6 +2195,22 @@ void P_LoadGame(const char *filename, const PODCollection<byte> *backup)
 
         G_ReadOptions(options);
 
+        bool savedTimedStrength = false;
+        if(arc.saveVersion() >= 28)
+        {
+            arc << savedTimedStrength;
+            if(options[TIMED_STRENGTH_OPTION_INDEX] !=
+               (savedTimedStrength ? TIMED_STRENGTH_OPTION_ENABLED : 0))
+                throw std::runtime_error("Invalid saved PowerStrength mode");
+        }
+        if(savedTimedStrength && !edfTimedStrength)
+            throw std::runtime_error("Save requires EDF game.timedstrength");
+        if(::hub_changelevel && savedTimedStrength != timedStrength)
+            throw std::runtime_error("Hub save has a different PowerStrength mode");
+        timedStrength = savedTimedStrength;
+        if(timedStrength && !::vanilla_mode && ::demo_version == 407 && ::demo_subversion == 0)
+            ::demo_subversion = 1;
+
         // load a base level
         // sf: in hubs, use g_doloadlevel instead of g_initnew
         if(::hub_changelevel)
@@ -2234,6 +2268,7 @@ void P_LoadGame(const char *filename, const PODCollection<byte> *backup)
     {
         if(loadFromFile && !backupBuffer.isEmpty())
         {
+            doom_warningf("P_LoadGame: failed loading game: %s\n", e.what());
             P_LoadGame(nullptr, &backupBuffer);
 
             return;

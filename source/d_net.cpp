@@ -35,6 +35,7 @@
 #include "d_main.h"
 #include "d_net.h"
 #include "doomstat.h"
+#include "e_gameprops.h"
 #include "e_player.h"
 #include "e_things.h"
 #include "f_wipe.h"
@@ -462,6 +463,11 @@ static void D_ArbitrateNetStart()
                 if(dm)
                     DefaultGameType = GameType = gt_dm;
 
+                const byte strengthOption = netbuffer->d.data[TIMED_STRENGTH_OPTION_INDEX];
+                if((strengthOption != 0 && strengthOption != TIMED_STRENGTH_OPTION_ENABLED) ||
+                   (strengthOption == TIMED_STRENGTH_OPTION_ENABLED) != edfTimedStrength)
+                    I_Error("Network PowerStrength mode differs from local EDF");
+                timedStrength = edfTimedStrength;
                 G_ReadOptions(netbuffer->d.data);
                 break;
             }

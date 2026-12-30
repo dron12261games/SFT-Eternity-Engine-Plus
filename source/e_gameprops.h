@@ -29,6 +29,12 @@
 #ifndef E_GAMEPROPS_H__
 #define E_GAMEPROPS_H__
 
+// EDF default and current, demo/save-synchronized strength semantics.
+extern bool edfTimedStrength;
+extern bool timedStrength;
+constexpr int TIMED_STRENGTH_OPTION_INDEX = 61;
+constexpr unsigned char TIMED_STRENGTH_OPTION_ENABLED = 0xa1;
+
 // EDF-Only Definitions
 #ifdef NEED_EDF_DEFINITIONS
 
@@ -37,7 +43,7 @@ constexpr const char EDF_SEC_GAMEPROPS[] = "gameproperties";
 
 extern cfg_opt_t edf_game_opts[];
 
-void E_ProcessGameProperties(cfg_t *cfg);
+void E_ProcessGameProperties(cfg_t *cfg, bool firsttime);
 
 #endif
 

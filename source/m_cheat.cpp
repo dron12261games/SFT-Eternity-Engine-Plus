@@ -44,6 +44,7 @@
 #include "d_mod.h"
 #include "doomstat.h"
 #include "dstrings.h"
+#include "e_gameprops.h"
 #include "e_inventory.h"
 #include "e_mod.h"
 #include "e_player.h"
@@ -370,7 +371,8 @@ static void cheat_pw(const void *arg)
             FLIGHTTICS,             // haleyjd: flight
             INFRATICS,              // haleyjd: torch
         };
-        P_GivePower(*plyr, pw, tics[pw], false);
+        P_GivePower(*plyr, pw, pw == pw_strength && timedStrength ? GiveAmount(SpecialAmount::maximum) : tics[pw],
+                    false);
         if(!getComp(comp_infcheat))
             plyr->powers[pw] = { 0, true };
     }

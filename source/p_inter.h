@@ -1,4 +1,4 @@
-﻿//
+//
 // The Eternity Engine
 // Copyright (C) 2025 James Haley et al.
 //
@@ -45,15 +45,34 @@ enum
     LESSER_GOD_BREACH_DAMAGE = 1000,  // this one bypasses less cases but is there (P_DamageMobj)
 };
 
+enum class PowerDurationPolicy { normal, keepActive, replace, keepLonger };
+
+struct GiveInventoryOptions
+{
+    bool ignoreSkill = false;
+    PowerDurationPolicy powerDuration = PowerDurationPolicy::normal;
+};
+
+enum class IgnoreSkill : bool { no, yes };
+
+struct TakeInventoryOptions
+{
+    bool ignoreSkill = false;
+    bool keepInfinite = false;
+};
+
 bool P_IsValid(const ScriptedItem &item);
-bool P_GiveInventory(player_t *player, const ScriptedItem &item, int itemamount);
-bool P_TakeInventory(player_t *player, const ScriptedItem &item, int itemamount);
+bool P_GiveInventory(player_t *player, const ScriptedItem &item, int itemamount,
+                     GiveInventoryOptions options = {});
+bool P_TakeInventory(player_t *player, const ScriptedItem &item, int itemamount,
+                     TakeInventoryOptions options = {});
 int  P_CheckInventory(const player_t *player, const ScriptedItem &item);
-bool P_ClearInventory(player_t *player);
+bool P_ClearInventory(player_t *player, unsigned keepFlags = 0);
 bool P_UseInventory(player_t *player, const itemeffect_t *item);
 int  P_GetMaxInventory(player_t *player, const ScriptedItem &item);
 
-bool P_GiveAmmoPickup(player_t &, const itemeffect_t *, ItemOrigin, int, GiveAmount amount = 1);
+bool P_GiveAmmoPickup(player_t &, const itemeffect_t *, ItemOrigin, int, GiveAmount amount = 1,
+                      IgnoreSkill ignoreSkill = IgnoreSkill::no);
 
 bool P_GiveBody(player_t &, const itemeffect_t *, GiveAmount itemamount = 1);
 
@@ -62,11 +81,13 @@ bool P_GiveArmor(player_t &, const itemeffect_t *, GiveAmount itemamount = 1);
 // MaxW 2016/07/23: P_GivePower is no longer required for external use;
 // previously it was used in m_cheats, but the CheatX powereffects mean
 // that P_GivePowerForItem can be used.
-bool P_GivePowerForItem(player_t &, const itemeffect_t *, GiveAmount itemamount = 1);
+bool P_GivePowerForItem(player_t &, const itemeffect_t *, GiveAmount itemamount = 1,
+                        PowerDurationPolicy policy = PowerDurationPolicy::normal);
 
 bool P_GivePower(player_t &player, int power, GiveAmount duration, bool additiveTime);
 
-void          P_ShowPickupEffects(player_t &player, const char *message, const char *sound, pickupflags_e flags);
+enum class PickupFlash : bool { no, yes };
+void          P_ShowPickupEffects(player_t &player, const char *message, const char *sound, PickupFlash flash);
 e_pickupfx_t *P_GetPickUpEffect(const Mobj *special);
 void          P_TouchSpecialThing(Mobj *special, Mobj *toucher);
 void          P_DamageMobj(Mobj *target, Mobj *inflictor, Mobj *source, int damage, int mod);

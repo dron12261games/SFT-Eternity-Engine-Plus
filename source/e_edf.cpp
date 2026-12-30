@@ -1662,7 +1662,7 @@ static void E_DoEDFProcessing(cfg_t *cfg, bool firsttime)
     E_ProcessFontDeltas(cfg);        // see e_fonts.cpp
 
     // 07/19/12: game properties
-    E_ProcessGameProperties(cfg); // see e_gameprops.cpp
+    E_ProcessGameProperties(cfg, firsttime); // see e_gameprops.cpp
 
     // ioanch 2020-04-20: compatibility
     E_ProcessCompatibilities(cfg);

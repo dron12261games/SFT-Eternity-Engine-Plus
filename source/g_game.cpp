@@ -41,6 +41,7 @@
 #include "d_main.h"
 #include "d_net.h"
 #include "doomstat.h"
+#include "e_gameprops.h"
 #include "e_inventory.h"
 #include "e_player.h"
 #include "e_things.h"
@@ -1056,6 +1057,9 @@ static byte *G_ReadDemoHeader(byte *demo_p)
     int     demover;
     byte   *option_p = nullptr; // killough 11/98
 
+    const bool savedStrengthMode = timedStrength;
+    timedStrength = false;
+
     // killough 2/22/98, 2/28/98: autodetect old demos and act accordingly.
     // Old demos turn on demo_compatibility => compatibility; new demos load
     // compatibility flag, and other flags as well, as a part of the demo.
@@ -1079,7 +1083,8 @@ static byte *G_ReadDemoHeader(byte *demo_p)
     // contain incorrect version numbers. Demo recording was also broken in
     // several versions of the port anyway.
 
-    auto fail = [](const char *message) {
+    auto fail = [savedStrengthMode](const char *message) {
+        timedStrength = savedStrengthMode;
         if(singledemo)
             I_Error("G_ReadDemoHeader: %s\n", message);
         else
@@ -1249,6 +1254,21 @@ static byte *G_ReadDemoHeader(byte *demo_p)
         if(demover >= 203)
             option_p = demo_p;
 
+        if(full_demo_version >= make_full_version(407, 1))
+        {
+            if(demo_p[TIMED_STRENGTH_OPTION_INDEX] != 0 &&
+               demo_p[TIMED_STRENGTH_OPTION_INDEX] != TIMED_STRENGTH_OPTION_ENABLED)
+            {
+                fail("unsupported PowerStrength demo mode");
+                return nullptr;
+            }
+            timedStrength = demo_p[TIMED_STRENGTH_OPTION_INDEX] == TIMED_STRENGTH_OPTION_ENABLED;
+            if(timedStrength && !edfTimedStrength)
+            {
+                fail("demo requires EDF game.timedstrength");
+                return nullptr;
+            }
+        }
         demo_p = G_ReadOptions(demo_p); // killough 3/1/98: Read game options
 
         if(demover == 200) // killough 6/3/98: partially fix v2.00 demos
@@ -1267,6 +1287,13 @@ static byte *G_ReadDemoHeader(byte *demo_p)
         for(i = 0; i < MAXPLAYERS; ++i)
             playeringame[i] = !!(*demo_p++);
         demo_p += MIN_MAXPLAYERS - MAXPLAYERS;
+    }
+
+    if(gameaction == ga_loadgame && timedStrength != savedStrengthMode)
+    {
+        timedStrength = savedStrengthMode;
+        fail("demo and loaded save have different PowerStrength modes");
+        return nullptr;
     }
 
     if(playeringame[1])
@@ -2918,6 +2945,7 @@ void G_ReloadDefaults()
     // (allows functions above to load different values for demos
     // and savegames without messing up defaults).
 
+    timedStrength = edfTimedStrength;
     weapon_recoil      = default_weapon_recoil;  // weapon recoil
     player_bobbing     = default_player_bobbing; // haleyjd: readded
     allow_pushers      = true;
@@ -2967,7 +2995,7 @@ void G_ReloadDefaults()
 
     vanilla_mode    = false;
     demo_version    = version;    // killough 7/19/98: use this version's id
-    demo_subversion = subversion; // haleyjd 06/17/01
+    demo_subversion = timedStrength && version == 407 && subversion == 0 ? 1 : subversion;
 
     // killough 3/31/98, 4/5/98: demo sync insurance
     demo_insurance = default_demo_insurance == 1;
@@ -3377,7 +3405,9 @@ byte *G_WriteOptions(byte *demoptr)
     // haleyjd 06/07/12: pitchedflight
     *demoptr++ = pitchedflight; // byte 61
 
-    // CURRENT BYTES LEFT: 3
+    *demoptr++ = timedStrength ? TIMED_STRENGTH_OPTION_ENABLED : 0; // formerly padding
+
+    // CURRENT BYTES LEFT: 2
 
     //----------------
     // Padding at end
@@ -3620,6 +3650,8 @@ void G_BeginRecording()
     // haleyjd 02/21/10: -vanilla will record v1.9-format demos
     if(M_CheckParm("-vanilla") || demo_version < 200)
     {
+        if(timedStrength)
+            I_Error("Cannot record vanilla demo with game.timedstrength enabled");
         G_BeginRecordingOld();
         return;
     }
@@ -3649,14 +3681,14 @@ void G_BeginRecording()
     *demo_p++ = (version >> 16) & 255;
     *demo_p++ = (version >> 24) & 255;
 
-    *demo_p++ = subversion; // always ranges from 0 to 255
+    *demo_p++ = timedStrength && version == 407 && subversion == 0 ? 1 : subversion;
 
     // killough 2/22/98: save compatibility flag in new demos
     *demo_p++ = compatibility; // killough 2/22/98
 
     vanilla_mode    = false;
     demo_version    = version;    // killough 7/19/98: use this version's id
-    demo_subversion = subversion; // haleyjd 06/17/01
+    demo_subversion = timedStrength && version == 407 && subversion == 0 ? 1 : subversion;
 
     *demo_p++ = gameskill;
     *demo_p++ = gameepisode;

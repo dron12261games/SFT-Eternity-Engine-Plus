@@ -366,6 +366,9 @@ ACSEnvironment::ACSEnvironment() : dir{ nullptr }, global{ getGlobalScope(0) }, 
     addFuncDataACS0(301, addCallFunc(ACS_CF_GetLineY));
     addFuncDataACS0(302, addCallFunc(ACS_CF_SetAirFriction));
     addFuncDataACS0(303, addCallFunc(ACS_CF_SetPolyobjXY));
+    addFuncDataACS0(307, addCallFunc(ACS_CF_GiveInventoryEx));
+    addFuncDataACS0(308, addCallFunc(ACS_CF_TakeInventoryEx));
+    addFuncDataACS0(309, addCallFunc(ACS_CF_ClearInventoryEx));
 
     // clang-format on
 }

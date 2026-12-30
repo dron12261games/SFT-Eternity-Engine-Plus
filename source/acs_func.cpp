@@ -1,4 +1,4 @@
-﻿//
+//
 // The Eternity Engine
 // Copyright (C) 2025 James Haley, David Hill, et al.
 //
@@ -3091,23 +3091,43 @@ bool ACS_CF_StopSound(ACS_CF_ARGS)
 }
 
 //
-// void GiveInventory(str itemname, int amount, int flags = 0);
+// void GiveInventory(str itemname, int amount);
+// int GiveInventoryEx(str itemname, int amount, int flags = 0);
 //
 enum
 {
-    GIVEINV_SHOWPICKUP = 0x01,
+    GIVEINV_NOMESSAGE     = 0x01,
+    GIVEINV_NOSOUND       = 0x02,
+    GIVEINV_NOFLASH       = 0x04,
+    GIVEINV_NOAUTOSWITCH  = 0x08,
+    GIVEINV_IGNORESKILL   = 0x10,
+    GIVEINV_NOPOWEREXTEND = 0x20,
+    GIVEINV_FORCEFLASH    = 0x40,
+    GIVEINV_POWERSET      = 0x80,
+    GIVEINV_POWERKEEPLONGER = 0x100,
 };
 
-bool ACS_CF_GiveInventory(ACS_CF_ARGS)
+enum class ExtendedGive : bool { no, yes };
+
+static bool ACS_giveInventory(ACS_CF_ARGS, ExtendedGive extended)
 {
     const auto  info     = &static_cast<ACSThread *>(thread)->info;
     char const *itemname = thread->scopeMap->getString(argV[0])->str;
     const int   amount   = argV[1];
-    const auto  flags    = argC > 2 ? argV[2] : 0;
+    const auto  flags    = extended == ExtendedGive::yes && argC > 2 ? argV[2] : 0;
 
-    if(flags & ~GIVEINV_SHOWPICKUP)
+    if(flags & ~(GIVEINV_NOMESSAGE | GIVEINV_NOSOUND | GIVEINV_NOFLASH | GIVEINV_NOAUTOSWITCH |
+                 GIVEINV_IGNORESKILL | GIVEINV_NOPOWEREXTEND | GIVEINV_FORCEFLASH | GIVEINV_POWERSET |
+                 GIVEINV_POWERKEEPLONGER))
     {
-        doom_warningf("GiveInventory: unsupported flags %u", flags);
+        doom_warningf("GiveInventoryEx: unsupported flags %u", flags);
+        return false;
+    }
+
+    const auto powerFlags = flags & (GIVEINV_NOPOWEREXTEND | GIVEINV_POWERSET | GIVEINV_POWERKEEPLONGER);
+    if(powerFlags && (powerFlags & (powerFlags - 1)))
+    {
+        doom_warningf("GiveInventoryEx: conflicting power duration flags %u", powerFlags);
         return false;
     }
 
@@ -3126,39 +3146,82 @@ bool ACS_CF_GiveInventory(ACS_CF_ARGS)
         return false;
 
     const e_pickupfx_t *pickup = nullptr;
-    if(flags & GIVEINV_SHOWPICKUP)
+    if(extended == ExtendedGive::yes &&
+       (flags & (GIVEINV_NOMESSAGE | GIVEINV_NOSOUND | GIVEINV_NOFLASH)) !=
+           (GIVEINV_NOMESSAGE | GIVEINV_NOSOUND | GIVEINV_NOFLASH))
     {
         const auto *effect = std::get_if<itemeffect_t *>(&item);
         pickup = E_FindBestPickupFX(itemname, effect ? *effect : nullptr);
     }
 
-    const auto applyPickupEffects = [pickup](player_t *player) {
-        if(pickup)
-            P_ShowPickupEffects(*player, pickup->message, pickup->sound, pickup->flags);
+    const auto give = [pickup, flags, powerFlags, &item, amount](player_t *player) {
+        const auto pendingWeapon = player->pendingweapon;
+        const auto pendingSlot = player->pendingweaponslot;
+        const auto policy = powerFlags == GIVEINV_NOPOWEREXTEND ? PowerDurationPolicy::keepActive :
+                            powerFlags == GIVEINV_POWERSET ? PowerDurationPolicy::replace :
+                            powerFlags == GIVEINV_POWERKEEPLONGER ? PowerDurationPolicy::keepLonger :
+                                                                   PowerDurationPolicy::normal;
+        const GiveInventoryOptions options { !!(flags & GIVEINV_IGNORESKILL), policy };
+        const bool given = P_GiveInventory(player, item, amount, options);
+        if(flags & GIVEINV_NOAUTOSWITCH)
+        {
+            player->pendingweapon = pendingWeapon;
+            player->pendingweaponslot = pendingSlot;
+        }
+        if(given && pickup)
+        {
+            const bool showFlash = !(flags & GIVEINV_NOFLASH) &&
+                                   ((flags & GIVEINV_FORCEFLASH) || !(pickup->flags & PFXF_NOSCREENFLASH));
+            P_ShowPickupEffects(*player, flags & GIVEINV_NOMESSAGE ? nullptr : pickup->message,
+                                (flags & GIVEINV_NOSOUND) || !player->mo ? nullptr : pickup->sound,
+                                showFlash ? PickupFlash::yes : PickupFlash::no);
+        }
     };
 
-    // Give the item to the player(s) and apply the requested pickup effects
     if(info->mo)
     {
         // FIXME: Needs to be adapted for when Mobjs get inventory if they get inventory
-        if(info->mo->player && P_GiveInventory(info->mo->player, item, amount))
-            applyPickupEffects(info->mo->player);
+        if(info->mo->player)
+            give(info->mo->player);
     }
     else
     {
         for(int pnum = 0; pnum != MAXPLAYERS; ++pnum)
         {
-            if(playeringame[pnum] && P_GiveInventory(&players[pnum], item, amount))
-                applyPickupEffects(&players[pnum]);
+            if(playeringame[pnum])
+                give(&players[pnum]);
         }
     }
     return false;
 }
 
+bool ACS_CF_GiveInventory(ACS_CF_ARGS)
+{
+    return ACS_giveInventory(thread, argV, argC, ExtendedGive::no);
+}
+
+bool ACS_CF_GiveInventoryEx(ACS_CF_ARGS)
+{
+    if(argC < 2 || argC > 3)
+        doom_warningf("GiveInventoryEx: expected 2 to 3 arguments, got %u", argC);
+    else
+        ACS_giveInventory(thread, argV, argC, ExtendedGive::yes);
+
+    thread->dataStk.push(0);
+    return false;
+}
+
 //
 // void TakeInventory(str itemname, int amount);
+// int TakeInventoryEx(str itemname, int amount, int flags = 0);
 //
-bool ACS_CF_TakeInventory(ACS_CF_ARGS)
+enum
+{
+    TAKEINV_IGNORESKILL  = 0x01,
+    TAKEINV_KEEPINFINITE = 0x02,
+};
+
+static bool ACS_takeInventory(ACS_CF_ARGS, TakeInventoryOptions options)
 {
     const auto   info     = &static_cast<ACSThread *>(thread)->info;
     char const  *itemname = thread->scopeMap->getString(argV[0])->str;
@@ -3181,23 +3244,46 @@ bool ACS_CF_TakeInventory(ACS_CF_ARGS)
     {
         // FIXME: Needs to be adapted for when Mobjs get inventory if they get inventory
         if(info->mo->player)
-            P_TakeInventory(info->mo->player, item, amount);
+            P_TakeInventory(info->mo->player, item, amount, options);
     }
     else
     {
         for(int pnum = 0; pnum != MAXPLAYERS; ++pnum)
         {
             if(playeringame[pnum])
-                P_TakeInventory(&players[pnum], item, amount);
+                P_TakeInventory(&players[pnum], item, amount, options);
         }
     }
     return false;
 }
 
+bool ACS_CF_TakeInventory(ACS_CF_ARGS)
+{
+    return ACS_takeInventory(thread, argV, argC, {});
+}
+
+bool ACS_CF_TakeInventoryEx(ACS_CF_ARGS)
+{
+    if(argC < 2 || argC > 3)
+        doom_warningf("TakeInventoryEx: expected 2 to 3 arguments, got %u", argC);
+    else
+    {
+        const auto flags = argC > 2 ? argV[2] : 0;
+        if(flags & ~(TAKEINV_IGNORESKILL | TAKEINV_KEEPINFINITE))
+            doom_warningf("TakeInventoryEx: unsupported flags %u", flags);
+        else
+            ACS_takeInventory(thread, argV, argC, { !!(flags & TAKEINV_IGNORESKILL),
+                                                     !!(flags & TAKEINV_KEEPINFINITE) });
+    }
+    thread->dataStk.push(0);
+    return false;
+}
+
 //
 // void ClearInventory();
+// int ClearInventoryEx(int flags = 0);
 //
-bool ACS_CF_ClearInventory(ACS_CF_ARGS)
+static bool ACS_clearInventory(ACS_CF_ARGS, unsigned keepFlags)
 {
     const auto info = &static_cast<ACSThread *>(thread)->info;
 
@@ -3205,17 +3291,40 @@ bool ACS_CF_ClearInventory(ACS_CF_ARGS)
     {
         // FIXME: Needs to be adapted for when Mobjs get inventory if they get inventory
         if(info->mo->player)
-            P_ClearInventory(info->mo->player);
+            P_ClearInventory(info->mo->player, keepFlags);
     }
     else
     {
         for(int pnum = 0; pnum != MAXPLAYERS; ++pnum)
         {
             if(playeringame[pnum])
-                P_ClearInventory(&players[pnum]);
+                P_ClearInventory(&players[pnum], keepFlags);
         }
     }
 
+    return false;
+}
+
+bool ACS_CF_ClearInventory(ACS_CF_ARGS)
+{
+    return ACS_clearInventory(thread, argV, argC, 0);
+}
+
+bool ACS_CF_ClearInventoryEx(ACS_CF_ARGS)
+{
+    if(argC > 1)
+        doom_warningf("ClearInventoryEx: expected 0 to 1 arguments, got %u", argC);
+    else
+    {
+        const auto flags = argC ? argV[0] : 0;
+        if(flags & ~(CLEARINV_KEEPWEAPONS | CLEARINV_KEEPAMMO | CLEARINV_KEEPKEYS | CLEARINV_KEEPARMOR |
+                     CLEARINV_KEEPPOWERS | CLEARINV_KEEPBACKPACK | CLEARINV_KEEPITEMS |
+                     CLEARINV_FORCEUNDROPPABLE))
+            doom_warningf("ClearInventoryEx: unsupported flags %u", flags);
+        else
+            ACS_clearInventory(thread, argV, argC, flags);
+    }
+    thread->dataStk.push(0);
     return false;
 }
 

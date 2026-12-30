@@ -1,4 +1,4 @@
-//
+﻿//
 // The Eternity Engine
 // Copyright (C) 2025 James Haley, Max Waine, et al.
 //
@@ -326,8 +326,20 @@ itemremoved_e E_RemoveInventoryItem(const player_t &player, const itemeffect_t *
 // out items that don't persist.
 void E_InventoryEndHub(const player_t *player);
 
+enum ClearInventoryFlags : unsigned
+{
+    CLEARINV_KEEPWEAPONS  = 0x01,
+    CLEARINV_KEEPAMMO     = 0x02,
+    CLEARINV_KEEPKEYS     = 0x04,
+    CLEARINV_KEEPARMOR    = 0x08,
+    CLEARINV_KEEPPOWERS   = 0x10,
+    CLEARINV_KEEPBACKPACK = 0x20,
+    CLEARINV_KEEPITEMS    = 0x40,
+    CLEARINV_FORCEUNDROPPABLE = 0x80,
+};
+
 // Call to completely clear a player's inventory.
-void E_ClearInventory(player_t *player, bool isReset);
+void E_ClearInventory(player_t *player, bool isReset, unsigned keepFlags = 0);
 
 // Get allocated size of player inventory arrays
 int E_GetInventoryAllocSize();

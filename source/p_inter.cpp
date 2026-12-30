@@ -37,6 +37,7 @@
 #include "dstrings.h"
 #include "e_compatibility.h"
 #include "e_edf.h"
+#include "e_gameprops.h"
 #include "e_inventory.h"
 #include "e_lib.h"
 #include "e_metastate.h"
@@ -61,6 +62,7 @@
 #include "p_maputl.h"
 #include "p_portalcross.h"
 #include "p_skin.h"
+#include "p_strength.h"
 #include "p_tick.h"
 #include "p_user.h"
 #include "r_defs.h"
@@ -185,7 +187,7 @@ static bool P_GiveAmmo(player_t &player, itemeffect_t *ammo, GiveAmount amount, 
 // Give the player ammo from an ammoeffect pickup.
 //
 bool P_GiveAmmoPickup(player_t &player, const itemeffect_t *pickup, ItemOrigin origin, int dropamount,
-                      GiveAmount amount)
+                      GiveAmount amount, IgnoreSkill ignoreSkill)
 {
     if(!pickup)
         return false;
@@ -211,7 +213,7 @@ bool P_GiveAmmoPickup(player_t &player, const itemeffect_t *pickup, ItemOrigin o
         amount = giveamount * itemamount;
     }
 
-    bool ignoreskill = !!pickup->getInt("ignoreskill", 0);
+    bool ignoreskill = ignoreSkill == IgnoreSkill::yes || !!pickup->getInt("ignoreskill", 0);
 
     return P_GiveAmmo(player, give, amount, ignoreskill);
 }
@@ -221,12 +223,12 @@ bool P_GiveAmmoPickup(player_t &player, const itemeffect_t *pickup, ItemOrigin o
 // AmmoPickup. The skill multiplier is also taken into account
 // If itemamount is negative, take all ammo of this type
 //
-static bool P_takeAmmoPickup(const player_t &player, const itemeffect_t &pickup, int itemamount)
+static bool P_takeAmmoPickup(const player_t &player, const itemeffect_t &pickup, int itemamount, bool ignoreSkill)
 {
     itemeffect_t *ammotype = E_ItemEffectForName(pickup.getString("ammo", ""));
     int           amount   = pickup.getInt("amount", 0);
 
-    bool ignoreskill = !!pickup.getInt("ignoreskill", 0);
+    bool ignoreskill = ignoreSkill || !!pickup.getInt("ignoreskill", 0);
 
     // apply ammo multiplier for baby/nightmare skill
     if(!ignoreskill && (gameskill == sk_baby || gameskill == sk_nightmare))
@@ -244,7 +246,7 @@ static bool P_takeAmmoPickup(const player_t &player, const itemeffect_t &pickup,
 // amount metatable value. It needs to work this way to have all side effects
 // of the called function (double baby/nightmare ammo, weapon switching).
 //
-static bool P_giveBackpackAmmo(player_t &player, int itemamount = 1)
+static bool P_giveBackpackAmmo(player_t &player, int itemamount = 1, IgnoreSkill ignoreSkill = IgnoreSkill::no)
 {
     static MetaKeyIndex keyBackpackAmount("ammo.backpackamount");
 
@@ -256,8 +258,7 @@ static bool P_giveBackpackAmmo(player_t &player, int itemamount = 1)
         int  giveamount = ammoType->getInt(keyBackpackAmount, 0);
         if(!giveamount)
             continue;
-        // FIXME: no way to ignoreskill for backpack?
-        given |= P_GiveAmmo(player, ammoType, giveamount * itemamount, false);
+        given |= P_GiveAmmo(player, ammoType, giveamount * itemamount, ignoreSkill == IgnoreSkill::yes);
     }
 
     return given;
@@ -316,7 +317,7 @@ static void P_invalidWeaponError(Mobj *special, const itemeffect_t *giver)
 // Compat P_giveWeapon, to stop demos catching on fire for some reason
 //
 static bool P_giveWeaponCompat(player_t &player, const itemeffect_t *giver, ItemOrigin origin, Mobj *special,
-                               const char *sound, GiveAmount itemamount)
+                               const char *sound, GiveAmount itemamount, IgnoreSkill ignoreSkill)
 {
     bool          gaveweapon = false;
     weaponinfo_t *wp         = E_WeaponForName(giver->getString("weapon", ""));
@@ -377,8 +378,7 @@ static bool P_giveWeaponCompat(player_t &player, const itemeffect_t *giver, Item
             itemamount = 1;
         if(int *value = std::get_if<int>(&itemamount))
             *value *= origin == ItemOrigin::dropped ? dropammo : giveammo;
-        // FIXME: no way to ignoreskill?
-        gaveammo = P_GiveAmmo(player, ammo, itemamount, false);
+        gaveammo = P_GiveAmmo(player, ammo, itemamount, ignoreSkill == IgnoreSkill::yes);
     }
     else
         gaveammo = false;
@@ -427,10 +427,10 @@ static bool P_shouldSwitchToNewWeapon(const player_t &player, const weaponinfo_t
 // The weapon name may have a MF_DROPPED flag ored in.
 //
 static bool P_giveWeapon(player_t &player, const itemeffect_t *giver, ItemOrigin origin, Mobj *special,
-                         const char *sound, GiveAmount itemamount)
+                         const char *sound, GiveAmount itemamount, IgnoreSkill ignoreSkill = IgnoreSkill::no)
 {
     if(demo_version < 401 && !vanilla_heretic)
-        return P_giveWeaponCompat(player, giver, origin, special, sound, itemamount);
+        return P_giveWeaponCompat(player, giver, origin, special, sound, itemamount, ignoreSkill);
 
     bool          gaveammo = false;
     weaponinfo_t *wp       = E_WeaponForName(giver->getString("weapon", ""));
@@ -498,8 +498,7 @@ static bool P_giveWeapon(player_t &player, const itemeffect_t *giver, ItemOrigin
 
             // give one clip with a dropped weapon, two clips with a found weapon
             const int amount = (origin == ItemOrigin::dropped ? dropammo : giveammo) * std::get<int>(itemamount);
-            // FIXME: no way to ignoreskill?
-            gaveammo |= amount ? P_GiveAmmo(player, ammo, amount, false) : false;
+            gaveammo |= amount ? P_GiveAmmo(player, ammo, amount, ignoreSkill == IgnoreSkill::yes) : false;
         }
     }
 
@@ -545,18 +544,30 @@ static bool P_giveWeapon(player_t &player, const itemeffect_t *giver, ItemOrigin
 // Gives the player an inventory item or power directly
 // Negative itemamount means give max
 //
-bool P_GiveInventory(player_t *player, const ScriptedItem &iitem, const int itemamount)
+bool P_GiveInventory(player_t *player, const ScriptedItem &iitem, const int itemamount, GiveInventoryOptions options)
 {
     if(!player || !P_IsValid(iitem) || !itemamount)
         return false;
 
+    const auto *effect = std::get_if<itemeffect_t *>(&iitem);
+    if(options.powerDuration == PowerDurationPolicy::keepActive &&
+       (!effect || (*effect)->getInt("class", ITEMFX_NONE) == ITEMFX_POWER) && P_CheckInventory(player, iitem))
+        return true;
+
+    const auto ignoreSkill = options.ignoreSkill ? IgnoreSkill::yes : IgnoreSkill::no;
     const GiveAmount giveAmount = itemamount < 0 ? SpecialAmount::maximum : GiveAmount(itemamount);
 
     if(const int *power = std::get_if<int>(&iitem))
     {
         // Give power directly with amount as duration in tics
         // If givemax is true, give infinite power
-        P_GivePower(*player, *power, giveAmount, true);
+        const auto &current = player->powers[*power];
+        if(options.powerDuration == PowerDurationPolicy::keepLonger && current.isActive() &&
+           (current.infinite || current.tics < 0 || (*power == pw_strength && !timedStrength) ||
+            (itemamount > 0 && current.tics >= itemamount)))
+            return true;
+        P_GivePower(*player, *power, giveAmount, options.powerDuration != PowerDurationPolicy::replace &&
+                                                options.powerDuration != PowerDurationPolicy::keepLonger);
         return true;
     }
 
@@ -579,21 +590,21 @@ bool P_GiveInventory(player_t *player, const ScriptedItem &iitem, const int item
         // If ammo, give ammoamount * itemamount, skill levels affect how much is given
         // If givemax is true, give max ammo of ammo type
     case ITEMFX_AMMO:
-        P_GiveAmmoPickup(*player, item, ItemOrigin::scripted, 0, giveAmount);
+        P_GiveAmmoPickup(*player, item, ItemOrigin::scripted, 0, giveAmount, ignoreSkill);
         break;
 
         // If power artifact, give duration * itemamount
         // If power artifact is not additive, amount is igored and power has fixed duration
         // If givemax is true, give infinite power
     case ITEMFX_POWER:
-        P_GivePowerForItem(*player, item, giveAmount);
+        P_GivePowerForItem(*player, item, giveAmount, options.powerDuration);
         break;
 
         // If weapon giver, give the weapon and ammo * itemamount
         // Skill levels affect how much ammo is given
         // If givemax is true, give max ammo of ammo types
     case ITEMFX_WEAPONGIVER:
-        P_giveWeapon(*player, item, ItemOrigin::scripted, nullptr, nullptr, giveAmount);
+        P_giveWeapon(*player, item, ItemOrigin::scripted, nullptr, nullptr, giveAmount, ignoreSkill);
         break;
 
         // If another artifact, just give it to the player
@@ -619,7 +630,7 @@ bool P_GiveInventory(player_t *player, const ScriptedItem &iitem, const int item
             }
             else if(itemamount > 0)
             {
-                P_giveBackpackAmmo(*player, itemamount);
+                P_giveBackpackAmmo(*player, itemamount, ignoreSkill);
             }
         }
 
@@ -682,13 +693,19 @@ static bool P_takeWeaponByGiver(const player_t &player, const itemeffect_t &give
     return result;
 }
 
+static bool P_keepInfinitePower(const player_t &player, int powernum, int itemamount, bool keepInfinite)
+{
+    const auto &power = player.powers[powernum];
+    return keepInfinite && itemamount > 0 &&
+           (power.infinite || (powernum == pw_strength && !timedStrength && power.isActive()));
+}
+
 //
-// Subtracts a player's power effect duration equal to itemamount in ticks
-// If itemamount is negative or power is infinite, removes the entire effect,
-// otherwise only removes the number of ticks equal to itemamount from the current duration
-// Also sister weapon becomes unpowered if power pw_weaponlevel2 is lost
+// Subtracts a player's power effect duration equal to itemamount in ticks.
+// A negative amount or an infinite power normally removes the entire effect.
+// Also sister weapon becomes unpowered if power pw_weaponlevel2 is lost.
 //
-static bool P_takePower(player_t &player, int powernum, int itemamount)
+static bool P_takePower(player_t &player, int powernum, int itemamount, bool keepInfinite = false)
 {
     if(powernum == NUMPOWERS || itemamount == 0)
     {
@@ -696,8 +713,10 @@ static bool P_takePower(player_t &player, int powernum, int itemamount)
     }
 
     powerduration_t *currentpower = &player.powers[powernum];
+    if(P_keepInfinitePower(player, powernum, itemamount, keepInfinite))
+        return true;
 
-    if(itemamount > 0 && !currentpower->infinite && powernum != pw_strength)
+    if(itemamount > 0 && !currentpower->infinite && (powernum != pw_strength || timedStrength))
     {
         currentpower->tics -= itemamount;
         if(currentpower->tics < 0)
@@ -777,7 +796,7 @@ static bool P_takeArmor(player_t &player, const itemeffect_t &effect, int itemam
 // If it is infinite power, the entire effect is removed.
 // If itemamount is negative, take all power duration
 //
-static bool P_takePowerForItem(player_t &player, const itemeffect_t &power, int itemamount)
+static bool P_takePowerForItem(player_t &player, const itemeffect_t &power, int itemamount, bool keepInfinite)
 {
     int         powerNum;
     const char *powerStr = power.getString("type", "");
@@ -788,8 +807,19 @@ static bool P_takePowerForItem(player_t &player, const itemeffect_t &power, int 
     if((powerNum = E_StrToNumLinear(powerStrings, NUMPOWERS, powerStr)) == NUMPOWERS)
         return false; // There's no power for the type provided
 
+    if(P_keepInfinitePower(player, powerNum, itemamount, keepInfinite))
+        return true;
+    if(keepInfinite && itemamount < 0)
+        return P_takePower(player, powerNum, -1);
+
     int duration = power.getInt("duration", 0);
 
+    if(timedStrength && powerNum == pw_strength)
+    {
+        if(itemamount < 0 || player.powers[powerNum].infinite)
+            return P_takePower(player, powerNum, itemamount);
+        return P_takePower(player, powerNum, P_StrengthDuration(duration, itemamount, TICRATE));
+    }
     return P_takePower(player, powerNum, itemamount * duration * TICRATE);
 }
 
@@ -797,7 +827,7 @@ static bool P_takePowerForItem(player_t &player, const itemeffect_t &power, int 
 // Takes from the player an inventory item or power directly
 // Negative itemamount means take all
 //
-bool P_TakeInventory(player_t *player, const ScriptedItem &iitem, const int itemamount)
+bool P_TakeInventory(player_t *player, const ScriptedItem &iitem, const int itemamount, TakeInventoryOptions options)
 {
     if(!player || !P_IsValid(iitem))
         return false;
@@ -805,7 +835,7 @@ bool P_TakeInventory(player_t *player, const ScriptedItem &iitem, const int item
     if(const int *power = std::get_if<int>(&iitem))
     {
         // Take power directly with amount as duration in tics
-        P_takePower(*player, *power, itemamount);
+        P_takePower(*player, *power, itemamount, options.keepInfinite);
         return true;
     }
 
@@ -825,18 +855,18 @@ bool P_TakeInventory(player_t *player, const ScriptedItem &iitem, const int item
 
         // If ammo, take ammoamount * itemamount, skill levels affect how much is taken
     case ITEMFX_AMMO:
-        P_takeAmmoPickup(*player, *item, itemamount);
+        P_takeAmmoPickup(*player, *item, itemamount, options.ignoreSkill);
         break;
 
         // If power artifact, take duration * itemamount, infinite powers are removed completely
     case ITEMFX_POWER:
-        P_takePowerForItem(*player, *item, itemamount);
+        P_takePowerForItem(*player, *item, itemamount, options.keepInfinite);
         break;
 
         // If weapon giver, take the weapon and ammo * itemamount, if no weapons are left, take ammo only
         // Skill levels affect how much ammo is taken
     case ITEMFX_WEAPONGIVER:
-        P_takeWeaponByGiver(*player, *item, false, itemamount);
+        P_takeWeaponByGiver(*player, *item, options.ignoreSkill, itemamount);
         break;
 
         // If another artifact or backpack, just remove it from inventory
@@ -861,7 +891,7 @@ bool P_TakeInventory(player_t *player, const ScriptedItem &iitem, const int item
             }
             else if(itemamount > 0)
             {
-                P_takeBackpackAmmo(*player, false, itemamount);
+                P_takeBackpackAmmo(*player, options.ignoreSkill, itemamount);
             }
         }
         else
@@ -896,7 +926,7 @@ int P_CheckInventory(const player_t *player, const ScriptedItem &iitem)
         return 0;
 
     auto checkPower = [](const player_t *player, int power) -> int {
-        return player->powers[power].infinite || (player->powers[power].tics != 0 && power == pw_strength) ?
+        return player->powers[power].infinite || (player->powers[power].tics != 0 && power == pw_strength && !timedStrength) ?
                    -1 :
                    player->powers[power].tics;
     };
@@ -955,23 +985,34 @@ int P_CheckInventory(const player_t *player, const ScriptedItem &iitem)
 //
 // Take armor, backpack, all powers and clear all inventory items except undroppable ones
 //
-bool P_ClearInventory(player_t *player)
+bool P_ClearInventory(player_t *player, unsigned keepFlags)
 {
     if(!player)
         return false;
 
     // Take player armor
-    player->armorpoints = player->armorfactor = player->armordivisor = 0;
+    if(!(keepFlags & CLEARINV_KEEPARMOR))
+        player->armorpoints = player->armorfactor = player->armordivisor = 0;
 
     // Take backpack
-    E_RemoveBackpack(*player);
+    if(!(keepFlags & CLEARINV_KEEPBACKPACK))
+        E_RemoveBackpack(*player);
 
     // Take all powers
-    for(int i = 0; i < NUMPOWERS; i++)
-        P_takePower(*player, i, -1);
+    if(!(keepFlags & CLEARINV_KEEPPOWERS))
+    {
+        for(int i = 0; i < NUMPOWERS; i++)
+            P_takePower(*player, i, -1);
+    }
 
     // Clear inventory slots, ignoring artifacts with UNDROPPABLE flag
-    E_ClearInventory(player, false);
+    E_ClearInventory(player, false, keepFlags);
+
+    if(keepFlags && player->pendingweapon && !E_PlayerOwnsWeapon(*player, player->pendingweapon))
+    {
+        player->pendingweapon = nullptr;
+        player->pendingweaponslot = nullptr;
+    }
 
     return true;
 }
@@ -1007,7 +1048,7 @@ int P_GetMaxInventory(player_t *player, const ScriptedItem &iitem)
     if(const int *power = std::get_if<int>(&iitem))
     {
         // If power itself is infinite by default, return -1 (infinite)
-        if(*power == pw_strength)
+        if(*power == pw_strength && !timedStrength)
             return -1;
 
         // Otherwise, return 1
@@ -1045,8 +1086,8 @@ int P_GetMaxInventory(player_t *player, const ScriptedItem &iitem)
         if((powerNum = E_StrToNumLinear(powerStrings, NUMPOWERS, powerStr)) == NUMPOWERS)
             return 0; // There's no power for the type provided
 
-        // If power is permanent or it's strength, return -1 (infinite)
-        if(item->getInt("permanent", 0) || powerNum == pw_strength)
+        // If power is permanent or legacy strength, return -1 (infinite)
+        if(item->getInt("permanent", 0) || (powerNum == pw_strength && !timedStrength))
             return -1;
 
         // Otherwise, return duration of the power artifact in seconds
@@ -1219,6 +1260,9 @@ bool P_GiveArmor(player_t &player, const itemeffect_t *effect, GiveAmount itemam
 //
 bool P_GivePower(player_t &player, int power, GiveAmount duration, bool additiveTime)
 {
+    if(power == pw_strength && timedStrength)
+        player.strengthFade = TICRATE;
+
     switch(power)
     {
     case pw_invisibility: //
@@ -1268,10 +1312,17 @@ bool P_GivePower(player_t &player, int power, GiveAmount duration, bool additive
         }
         else if(additiveTime)
         {
-            int newTics = player.powers[power].tics + std::get<int>(duration);
-            if(newTics < player.powers[power].tics && demo_version >= 406)
-                newTics = INT32_MAX; // prevent overflowing wrapping around
-            player.powers[power].tics = newTics;
+            if(timedStrength && power == pw_strength)
+            {
+                player.powers[power].tics = P_StrengthAdd(player.powers[power].tics, std::get<int>(duration));
+            }
+            else
+            {
+                int newTics = player.powers[power].tics + std::get<int>(duration);
+                if(newTics < player.powers[power].tics && demo_version >= 406)
+                    newTics = INT32_MAX; // prevent overflowing wrapping around
+                player.powers[power].tics = newTics;
+            }
         }
         else
             player.powers[power].tics = std::get<int>(duration);
@@ -1300,7 +1351,8 @@ const char *powerStrings[NUMPOWERS] = {
 //
 // Takes a powereffect and applies the power accordingly
 //
-bool P_GivePowerForItem(player_t &player, const itemeffect_t *power, GiveAmount itemamount)
+bool P_GivePowerForItem(player_t &player, const itemeffect_t *power, GiveAmount itemamount,
+                        PowerDurationPolicy policy)
 {
     if(!power)
         return false;
@@ -1318,7 +1370,8 @@ bool P_GivePowerForItem(player_t &player, const itemeffect_t *power, GiveAmount 
     const powerduration_t &currentpower = player.powers[powerNum];
 
     // EDF_FEATURES_FIXME: Strength counts up.
-    if(!power->getInt("overridesself", 0) && !power->getInt("additivetime", 0) &&
+    if((policy == PowerDurationPolicy::normal || policy == PowerDurationPolicy::keepActive) &&
+       !power->getInt("overridesself", 0) && !power->getInt("additivetime", 0) &&
        (currentpower.tics > 4 * 32 || currentpower.tics < 0 || currentpower.infinite))
         return false;
 
@@ -1332,15 +1385,32 @@ bool P_GivePowerForItem(player_t &player, const itemeffect_t *power, GiveAmount 
         }
         else
         {
-            duration = power->getInt("duration", 0) * TICRATE; // Duration is given in seconds
-
             additiveTime = power->getInt("additivetime", 0) ? true : false;
-
-            if(additiveTime)
+            if(timedStrength && powerNum == pw_strength)
             {
-                duration = std::get<int>(duration) *
-                           (equals(itemamount, SpecialAmount::defined) ? 1 : std::get<int>(itemamount));
+                const int count = additiveTime && !equals(itemamount, SpecialAmount::defined) ?
+                                      std::get<int>(itemamount) : 1;
+                const int tics = P_StrengthDuration(power->getInt("duration", 0), count, TICRATE);
+                if(!tics)
+                    return false;
+                duration = tics;
             }
+            else
+            {
+                duration = power->getInt("duration", 0) * TICRATE;
+                if(additiveTime)
+                    duration = std::get<int>(duration) *
+                               (equals(itemamount, SpecialAmount::defined) ? 1 : std::get<int>(itemamount));
+            }
+        }
+
+        if(policy == PowerDurationPolicy::replace || policy == PowerDurationPolicy::keepLonger)
+        {
+            if(policy == PowerDurationPolicy::keepLonger && currentpower.isActive() &&
+               (currentpower.tics < 0 || (powerNum == pw_strength && !timedStrength) ||
+                (std::holds_alternative<int>(duration) && currentpower.tics >= std::get<int>(duration))))
+                return true;
+            additiveTime = false;
         }
 
         if(powerNum == pw_weaponlevel2 && player.morphTics)
@@ -1361,6 +1431,8 @@ bool P_GivePowerForItem(player_t &player, const itemeffect_t *power, GiveAmount 
         return P_GivePower(player, powerNum, duration, additiveTime);
     }
 
+    if(timedStrength && powerNum == pw_strength)
+        player.strengthFade = TICRATE;
     return true;
 }
 
@@ -1437,7 +1509,7 @@ e_pickupfx_t *P_GetPickUpEffect(const Mobj *special)
     return E_PickupFXForSprNum(special->sprite);
 }
 
-void P_ShowPickupEffects(player_t &player, const char *message, const char *sound, pickupflags_e flags)
+void P_ShowPickupEffects(player_t &player, const char *message, const char *sound, PickupFlash flash)
 {
     if(message)
     {
@@ -1449,7 +1521,7 @@ void P_ShowPickupEffects(player_t &player, const char *message, const char *soun
     if(sound)
         S_StartSoundName(player.mo, sound);
 
-    if(!(flags & PFXF_NOSCREENFLASH))
+    if(flash == PickupFlash::yes)
         player.bonuscount += BONUSADD;
 }
 
@@ -1573,7 +1645,8 @@ void P_TouchSpecialThing(Mobj *special, Mobj *toucher)
         // if picked up for benefit, or not silent when picked up without, do
         // all the "noisy" pickup effects
         if(pickedup || !(pickup->flags & PFXF_SILENTNOBENEFIT))
-            P_ShowPickupEffects(*player, message, sound, pickup->flags);
+            P_ShowPickupEffects(*player, message, sound,
+                                pickup->flags & PFXF_NOSCREENFLASH ? PickupFlash::no : PickupFlash::yes);
     }
 }
 

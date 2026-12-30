@@ -140,6 +140,8 @@ struct player_t
     playerstate_t  playerstate; // live, dead, reborn, etc.
     ticcmd_t       cmd;         // current input
 
+    int strengthFade; // age of the most recent strength pickup, in tics
+
     // Determine POV,
     //  including viewpoint bobbing during movement.
 

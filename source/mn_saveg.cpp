@@ -349,6 +349,9 @@ static void MN_readSaveStrings()
         byte options[GAME_OPTION_SIZE];
         loadFile.read(options, sizeof(options));
 
+        if(arc.saveVersion() >= 28)
+            arc << bdummy; // timed strength mode
+
         // Level time.
         arc << newSlot.levelTime;
 

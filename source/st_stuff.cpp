@@ -34,6 +34,7 @@
 #include "doomstat.h"
 #include "dstrings.h"
 #include "e_compatibility.h"
+#include "e_gameprops.h"
 #include "e_inventory.h"
 #include "e_lib.h"
 #include "e_weapons.h"
@@ -764,12 +765,14 @@ static void ST_doPaletteStuff()
     byte *pal;
     int   cnt = plyr->damagecount;
 
-    if(plyr->powers[pw_strength].isActive())
+    if(plyr->powers[pw_strength].isActive() ||
+       (timedStrength && !(GameModeInfo->flags & GIF_BERZERKISPENTA) &&
+        plyr->strengthFade > 0 && plyr->strengthFade < 12 * 64))
     {
         if(!(GameModeInfo->flags & GIF_BERZERKISPENTA))
         {
             // slowly fade the berzerk out
-            int bzc = 12 - (plyr->powers[pw_strength].tics >> 6);
+            int bzc = 12 - ((timedStrength ? plyr->strengthFade : plyr->powers[pw_strength].tics) >> 6);
             if(bzc > cnt)
                 cnt = bzc;
         }

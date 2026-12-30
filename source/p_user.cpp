@@ -30,6 +30,7 @@
 #include "doomstat.h"
 #include "d_event.h"
 #include "d_gi.h"
+#include "e_gameprops.h"
 #include "e_inventory.h"
 #include "e_player.h"
 #include "e_states.h"
@@ -49,6 +50,7 @@
 #include "p_pspr.h"
 #include "p_skin.h"
 #include "p_spec.h"
+#include "p_strength.h"
 #include "p_user.h"
 #include "r_defs.h"
 #include "r_main.h"
@@ -956,7 +958,8 @@ void P_PlayerThink(player_t &player)
             newweapon = (cmd->buttons & BT_WEAPONMASK_OLD) >> BT_WEAPONSHIFT;
 
             if(newweapon == wp_fist && E_PlayerOwnsWeaponForDEHNum(player, wp_chainsaw) &&
-               (!E_WeaponIsCurrentDEHNum(&player, wp_chainsaw) || !player.powers[pw_strength].tics))
+               (!E_WeaponIsCurrentDEHNum(&player, wp_chainsaw) ||
+                !(timedStrength ? player.powers[pw_strength].isActive() : player.powers[pw_strength].tics != 0)))
                 newweapon = wp_chainsaw;
             if(enable_ssg && newweapon == wp_shotgun && E_PlayerOwnsWeaponForDEHNum(player, wp_supershotgun) &&
                !E_WeaponIsCurrentDEHNum(&player, wp_supershotgun))
@@ -1009,6 +1012,9 @@ void P_PlayerThink(player_t &player)
 
     P_MovePsprites(player);
 
+    if(timedStrength)
+        player.strengthFade = P_StrengthFadeTick(player.strengthFade);
+
     // Handle powerup timers
     for(int powernum = 0; powernum < NUMPOWERS; powernum++)
     {
@@ -1017,7 +1023,12 @@ void P_PlayerThink(player_t &player)
 
         switch(powernum)
         {
-        case pw_strength: player.powers[powernum].tics++; break;
+        case pw_strength:
+            if(timedStrength)
+                player.powers[powernum].tics--;
+            else
+                player.powers[powernum].tics++;
+            break;
         default:          player.powers[powernum].tics--; break;
         }
         if(!player.powers[powernum].tics)

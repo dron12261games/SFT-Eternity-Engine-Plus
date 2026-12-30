@@ -33,17 +33,22 @@
 #include "z_zone.h"
 #include "d_dehtbl.h"
 #include "d_gi.h"
+#include "doomstat.h"
 #include "f_finale.h"
 #include "info.h"
 
 #include "e_edf.h"
 #include "e_gameprops.h"
+
 #include "e_inventory.h"
 #include "e_lib.h"
 #include "e_player.h"
 #include "e_sound.h"
 #include "e_states.h"
 #include "e_things.h"
+
+bool edfTimedStrength = false;
+bool timedStrength = false;
 
 //=============================================================================
 //
@@ -225,6 +230,7 @@ const char *meleeCalcStrings[meleecalc_NUM] = { "doom", "raven" };
 // Main options for the gameproperties block
 cfg_opt_t edf_game_opts[] =
 {
+    CFG_BOOL("game.timedstrength", false, CFGF_NONE),
     CFG_STR(ITEM_GPROP_FLAGSADD,    "",   CFGF_NONE),
     CFG_STR(ITEM_GPROP_FLAGSREM,    "",   CFGF_NONE),
     CFG_STR(ITEM_GPROP_MFLAGSADD,   "",   CFGF_NONE),
@@ -314,6 +320,9 @@ static void E_setDynamicString(const char *&dest, int index, const char *value)
 static void E_processGamePropsBlock(cfg_t *const props)
 {
     const auto IS_SET = [props](const char *const name) -> bool { return cfg_size(props, name) > 0; };
+
+    if(IS_SET("game.timedstrength"))
+        edfTimedStrength = cfg_getbool(props, "game.timedstrength");
 
     // Flags
 
@@ -655,7 +664,7 @@ static void E_processGamePropsBlock(cfg_t *const props)
 //
 // Main routine for this module. Process all gameproperties blocks.
 //
-void E_ProcessGameProperties(cfg_t *cfg)
+void E_ProcessGameProperties(cfg_t *cfg, bool firsttime)
 {
     unsigned int numProps = cfg_size(cfg, EDF_SEC_GAMEPROPS);
 
@@ -663,6 +672,13 @@ void E_ProcessGameProperties(cfg_t *cfg)
 
     for(unsigned int i = 0; i < numProps; i++)
         E_processGamePropsBlock(cfg_getnsec(cfg, EDF_SEC_GAMEPROPS, i));
+
+    if(firsttime)
+    {
+        timedStrength = edfTimedStrength;
+        if(timedStrength && demo_version == 407 && demo_subversion == 0)
+            demo_subversion = 1;
+    }
 }
 
 // EOF

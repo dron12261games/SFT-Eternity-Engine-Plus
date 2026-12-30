@@ -2574,7 +2574,7 @@ void E_InventoryEndHub(const player_t *player)
 // Completely clear a player's inventory.
 // isReset indicates whether this is a full reset (true) or a partial clear (false).
 //
-void E_ClearInventory(player_t *player, bool isReset)
+void E_ClearInventory(player_t *player, bool isReset, unsigned keepFlags)
 {
     invbarstate_t &invbarstate = player->invbarstate;
 
@@ -2582,13 +2582,43 @@ void E_ClearInventory(player_t *player, bool isReset)
     {
         const itemeffect_t *item = E_EffectForInventoryIndex(*player, i);
         if(!item ||
-           (!isReset && (item->getInt(keyUndroppable, 0) && item->getInt(keyArtifactType, ARTI_NORMAL) != ARTI_WEAPON)))
+           (!isReset && !(keepFlags & CLEARINV_FORCEUNDROPPABLE) &&
+            item->getInt(keyUndroppable, 0) && item->getInt(keyArtifactType, ARTI_NORMAL) != ARTI_WEAPON))
         {
             continue;
         }
 
+        if(keepFlags)
+        {
+            const int type = item->getInt(keyArtifactType, ARTI_NORMAL);
+            const unsigned category = !strcasecmp(item->getKey(), ARTI_BACKPACKITEM) ? CLEARINV_KEEPBACKPACK :
+                                      type == ARTI_WEAPON ? CLEARINV_KEEPWEAPONS :
+                                      type == ARTI_AMMO ? CLEARINV_KEEPAMMO :
+                                      type == ARTI_KEY ? CLEARINV_KEEPKEYS : CLEARINV_KEEPITEMS;
+            if(keepFlags & category)
+                continue;
+        }
+
         player->inventory[i].amount = 0;
         player->inventory[i].item   = -1;
+    }
+
+    if(keepFlags)
+    {
+        inventoryindex_t next = 0;
+        for(inventoryindex_t i = 0; i < e_maxitemid; ++i)
+        {
+            if(player->inventory[i].item != -1)
+            {
+                if(next != i)
+                {
+                    player->inventory[next] = player->inventory[i];
+                    player->inventory[i].item = -1;
+                    player->inventory[i].amount = 0;
+                }
+                ++next;
+            }
+        }
     }
 
     player->inv_ptr = 0;

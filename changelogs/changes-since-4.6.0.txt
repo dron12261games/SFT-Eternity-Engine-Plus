@@ -5,6 +5,13 @@ For v4.07.00
 ------------
 
 Features:
+* Added optional timed PowerStrength support for EDF:
+  - Enable with gameproperties { game.timedstrength = true }; the default preserves the old behavior.
+  - Power effects use duration, permanent, additivetime and overridesself. The red fade has a separate timer.
+  - The stock Berserk lasts one second in this mode. To keep it permanent, add
+    powerdelta { name Berserk +permanent }.
+  - Older saves and demos use the old behavior. New-mode saves and demos require the opt-in EDF; demos and network
+    games also require matching gameplay EDF and engine versions. Vanilla demo recording cannot use the new mode.
 * Added vertex and plane equation slopes in UDMF.
 * Added the comp_voodooscroller OPTIONS compatibility setting from the MBF21 updated standard.
 * Added "freeaim" and "jumping" from UMAPINFO. "Crouching" is recognized but does not enable the feature.
@@ -12,6 +19,43 @@ Features:
 * Added "endpalette" from UMAPINFO.
 * Added ACS GetArmorInfo: info types 6, 7 and 8 return the player's armor points, save factor and save divisor,
   respectively. Unknown types warn and return 0 (thanks to DRON12261).
+* Added new ACS inventory functions (thanks to DRON12261):
+  - int GiveInventoryEx(str itemname, int amount, int flags = 0):
+    Gives items like GiveInventory, but shows pickup feedback by default. Existing GiveInventory calls remain silent.
+    Feedback uses an automatically selected pickup effect; if none is found, no feedback is shown. Flags:
+      GIVEINV_NOMESSAGE (1): suppress the pickup message.
+      GIVEINV_NOSOUND (2): suppress the pickup sound.
+      GIVEINV_NOFLASH (4): suppress the pickup flash.
+      GIVEINV_NOAUTOSWITCH (8): preserve the pending weapon selection.
+      GIVEINV_IGNORESKILL (16): ignore skill ammo multipliers for ammo, weapons and backpacks.
+      GIVEINV_NOPOWEREXTEND (32): leave an active power unchanged.
+      GIVEINV_FORCEFLASH (64): override the pickup's NOSCREENFLASH flag; NOFLASH takes precedence.
+      GIVEINV_POWERSET (128): replace power duration.
+      GIVEINV_POWERKEEPLONGER (256): replace duration only if the new duration is longer.
+    The three power duration flags are mutually exclusive. Infinite powers remain infinite.
+  - int TakeInventoryEx(str itemname, int amount, int flags = 0):
+    Takes items like TakeInventory. A negative amount takes all. Flags:
+      TAKEINV_IGNORESKILL (1): ignore skill ammo multipliers for ammo, weapons and backpacks.
+      TAKEINV_KEEPINFINITE (2): preserve infinite powers for positive amounts; negative amounts remove them.
+        In legacy mode, this also preserves active PowerStrength.
+  - int ClearInventoryEx(int flags):
+    Clears inventory, with flags to preserve categories or remove protected items:
+      CLEARINV_KEEPWEAPONS (1): weapons.
+      CLEARINV_KEEPAMMO (2): ammo.
+      CLEARINV_KEEPKEYS (4): keys.
+      CLEARINV_KEEPARMOR (8): armor.
+      CLEARINV_KEEPPOWERS (16): active powers.
+      CLEARINV_KEEPBACKPACK (32): backpack.
+      CLEARINV_KEEPITEMS (64): other inventory items.
+      CLEARINV_FORCEUNDROPPABLE (128): remove UNDROPPABLE items unless preserved by a KEEP flag.
+    Removing the backpack clamps retained ammo to normal capacity.
+  These functions return 0; unknown flags warn and cancel the call. Define flag constants in ACC scripts and declare:
+    special -307:GiveInventoryEx(2,3);
+    special -308:TakeInventoryEx(2,3);
+    special -309:ClearInventoryEx(1);
+  Flags can be combined and default to 0 for GiveInventoryEx and TakeInventoryEx. ACC requires an argument for
+  ClearInventoryEx: pass 0 for ordinary clearing, or define CLEARINV_DEFAULT as 0. GIVEINV_SILENT can be defined as
+  GIVEINV_NOMESSAGE | GIVEINV_NOSOUND | GIVEINV_NOFLASH.
 
 Improvements:
 * ACS GetCVar and GetCVarString no longer sound errors when given local, non-server user variables.
